@@ -1,0 +1,39 @@
+board: xiaomi-piano
+name: Xiaomi Pad 8 Pro
+vendor: xiaomi
+codename: piano
+soc: sm8750
+
+device_repo:
+  url: https://github.com/Project-ChromaOS/device-xiaomi-piano.git
+  branch: main
+  dir: device-xiaomi-piano
+
+kernel:
+  repo: linux-chromaos
+  branch: main
+  version: 7.4.0-rc2-piano-fydeos
+  dtb: qcom/sm8750-xiaomi-piano-desktop.dtb
+  fragments:
+    - sm8750-desktop.config
+    - sm8750-peripherals.config
+    - sm8750-waydroid.config
+    - piano-desktop-diag.config
+    - piano-persistent.config
+    - piano-release.config
+
+uefi:
+  repo: UEFI-ChromaOS
+  branch: main
+  type: mu-visor
+  artifact_hint: piano-uefi-*-installer.zip
+
+firmware_sets:
+  - common/regulatory
+  - wlan/qcom-wcn7860
+  - soc/qcom-sm8750
+  - board/xiaomi-piano
+
+image:
+  default_mode: loopback
+  default_size_gb: 20

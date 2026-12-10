@@ -1,0 +1,25 @@
+version: 1
+
+org: https://github.com/Project-ChromaOS
+
+core:
+  ChromaOS:
+    url: https://github.com/Project-ChromaOS/ChromaOS.git
+    branch: main
+    dir: ChromaOS
+  cros-container:
+    url: https://github.com/Project-ChromaOS/cros-container.git
+    branch: main
+    dir: cros-container
+  firmware:
+    url: https://github.com/Project-ChromaOS/firmware.git
+    branch: main
+    dir: firmware
+  linux-chromaos:
+    url: https://github.com/Project-ChromaOS/linux-chromaos.git
+    branch: main
+    dir: linux-chromaos
+  UEFI-ChromaOS:
+    url: https://github.com/Project-ChromaOS/UEFI-ChromaOS.git
+    branch: main
+    dir: UEFI-ChromaOS

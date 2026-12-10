@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""
+Armbian-style meta-build orchestrator for Project ChromaOS.
+Coordinates repo sync, shared firmware staging, kernel packaging, UEFI hints,
+ChromaOS image construction, and offline verification.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+BUILD_ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_yaml(path: Path) -> dict:
+    import yaml  # type: ignore
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must contain a YAML mapping")
+    return data
+
+
+def list_boards(build_root: Path = BUILD_ROOT) -> list[str]:
+    boards_dir = build_root / "boards"
+    return sorted(p.stem for p in boards_dir.glob("*.yaml"))
+
+
+def load_board(board: str, build_root: Path = BUILD_ROOT) -> dict:
+    path = build_root / "boards" / f"{board}.yaml"
+    if not path.is_file():
+        avail = ", ".join(list_boards(build_root)) or "(none)"
+        raise FileNotFoundError(f"Unknown board {board!r}. Available: {avail}")
+    return load_yaml(path)
+
+
+def plan_sync_commands(workspace: Path, board_cfg: dict, repos_cfg: dict) -> list[tuple[list[str], Path]]:
+    cmds: list[tuple[list[str], Path]] = []
+    entries = list(repos_cfg.get("core", {}).values())
+    dev_repo = board_cfg.get("device_repo")
+    if isinstance(dev_repo, dict) and dev_repo.get("url"):
+        entries.append(dev_repo)
+
+    for item in entries:
+        target = workspace / item["dir"]
+        branch = item.get("branch", "main")
+        if (target / ".git").exists():
+            cmds.append((["git", "-C", str(target), "pull", "--ff-only", "origin", branch], workspace))
+        else:
+            cmds.append((["git", "clone", "--depth", "1", "-b", branch, item["url"], str(target)], workspace))
+    return cmds
+
+
+def plan_firmware_command(workspace: Path, board_cfg: dict, board: str) -> list[str] | None:
+    fw_sets = board_cfg.get("firmware_sets") or []
+    if not fw_sets:
+        return None
+    fw_repo = workspace / "firmware"
+    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    stage_out = BUILD_ROOT / "cache" / board / "firmware"
+    cmd = [
+        sys.executable,
+        str(fw_repo / "tools/stage-firmware.py"),
+        "--sets",
+        *[str(s) for s in fw_sets],
+        "--out",
+        str(stage_out),
+    ]
+    manifest = dev_dir / "firmware/firmware.manifest"
+    if manifest.is_file():
+        cmd += ["--manifest", str(manifest)]
+    return cmd
+
+
+def plan_kernel_command(workspace: Path, board_cfg: dict) -> list[str]:
+    kcfg = board_cfg["kernel"]
+    k_repo = workspace / kcfg.get("repo", "linux-chromaos")
+    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    frags = " ".join(kcfg.get("fragments", []))
+    cmd = [
+        "bash",
+        str(k_repo / "scripts/package-chroma.sh"),
+        "--device-dir",
+        str(dev_dir),
+        "--dtb",
+        kcfg["dtb"],
+    ]
+    if frags:
+        cmd += ["--configs", frags]
+    return cmd
+
+
+def plan_image_commands(
+    workspace: Path,
+    board_cfg: dict,
+    board: str,
+    vmware: Path | None,
+    out_dir: Path,
+    mode: str | None = None,
+    size_gb: int | None = None,
+    linux_rootfs: Path | None = None,
+    gzip_out: bool = True,
+) -> list[list[str]]:
+    if vmware is None:
+        raise ValueError("--vmware / VMWARE=... is required for image / verify / all tasks")
+
+    chroma_repo = workspace / "ChromaOS"
+    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    cc_repo = workspace / "cros-container"
+    fw_repo = workspace / "firmware"
+    img_cfg = board_cfg.get("image", {})
+    eff_mode = mode or img_cfg.get("default_mode", "loopback")
+    eff_size = int(size_gb or img_cfg.get("default_size_gb", 20))
+
+    build_cmd = [
+        sys.executable,
+        str(chroma_repo / "tools/chroma-build.py"),
+        "--vmware",
+        str(vmware),
+        "--device",
+        str(dev_dir),
+        "--mode",
+        eff_mode,
+        "--size-gb",
+        str(eff_size),
+        "--cros-container",
+        str(cc_repo),
+        "--firmware-repo",
+        str(fw_repo),
+        "--out",
+        str(out_dir),
+    ]
+    if linux_rootfs:
+        build_cmd += ["--linux-rootfs", str(linux_rootfs)]
+    if gzip_out:
+        build_cmd.append("--gzip")
+
+    validate_cmd = [
+        sys.executable,
+        str(chroma_repo / "tools/validate-device.py"),
+        "--device",
+        str(dev_dir),
+        "--strict-files",
+    ]
+    return [validate_cmd, build_cmd]
+
+
+def plan_verify_command(workspace: Path, board_cfg: dict, out_dir: Path) -> list[str]:
+    chroma_repo = workspace / "ChromaOS"
+    return [
+        sys.executable,
+        str(chroma_repo / "tools/verify-image.py"),
+        "--release",
+        str(out_dir),
+        "--kver",
+        board_cfg["kernel"]["version"],
+    ]
+
+
+def _run_cmd(cmd: list[str], cwd: Path, dry_run: bool) -> None:
+    print("+", " ".join(shlex.quote(c) for c in cmd), flush=True)
+    if not dry_run:
+        subprocess.run(cmd, cwd=str(cwd), check=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Project ChromaOS Armbian-style meta-builder")
+    ap.add_argument("--list-boards", action="store_true")
+    ap.add_argument("--board", help="Board config name under boards/<board>.yaml")
+    ap.add_argument("--task", default="image", choices=("sync", "firmware", "kernel", "uefi", "image", "verify", "all"))
+    ap.add_argument("--workspace", type=Path, default=BUILD_ROOT.parent)
+    ap.add_argument("--vmware", type=Path)
+    ap.add_argument("--linux-rootfs", type=Path)
+    ap.add_argument("--mode", choices=("loopback", "raw", "both"))
+    ap.add_argument("--size-gb", type=int)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--no-gzip", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    if args.list_boards:
+        for b in list_boards():
+            cfg = load_board(b)
+            print(f"{b:16s}  {cfg.get('name', b)} ({cfg.get('soc', '?')})")
+        return 0
+
+    if not args.board:
+        ap.error("--board / BOARD=... is required (or pass --list-boards)")
+
+    workspace = args.workspace.resolve()
+    repos_cfg = load_yaml(BUILD_ROOT / "config/repos.yaml")
+    board_cfg = load_board(args.board)
+    out_dir = (args.out or (BUILD_ROOT / "output" / args.board)).resolve()
+
+    if args.task == "sync":
+        for cmd, cwd in plan_sync_commands(workspace, board_cfg, repos_cfg):
+            _run_cmd(cmd, cwd, args.dry_run)
+        return 0
+
+    if args.task in ("firmware", "all"):
+        fw_cmd = plan_firmware_command(workspace, board_cfg, args.board)
+        if fw_cmd:
+            _run_cmd(fw_cmd, workspace, args.dry_run)
+
+    if args.task in ("kernel", "all"):
+        k_cmd = plan_kernel_command(workspace, board_cfg)
+        k_repo = workspace / board_cfg["kernel"].get("repo", "linux-chromaos")
+        _run_cmd(k_cmd, k_repo if k_repo.is_dir() else workspace, args.dry_run)
+
+    if args.task in ("uefi", "all"):
+        uefi_cfg = board_cfg.get("uefi", {})
+        uefi_dir = workspace / uefi_cfg.get("repo", "UEFI-ChromaOS")
+        print(
+            f"[INFO] UEFI source: {uefi_dir} (type={uefi_cfg.get('type', 'unknown')}, "
+            f"artifact={uefi_cfg.get('artifact_hint', 'uefi')})"
+        )
+        if uefi_dir.is_dir() and (uefi_dir / "tools/setup-deps.sh").is_file():
+            print(f"[INFO] To rebuild Visor/Mu-Silicium ZIPs run GitHub Actions in {uefi_dir} or docker build inside it.")
+
+    if args.task in ("image", "all"):
+        cmds = plan_image_commands(
+            workspace=workspace,
+            board_cfg=board_cfg,
+            board=args.board,
+            vmware=args.vmware,
+            out_dir=out_dir,
+            mode=args.mode,
+            size_gb=args.size_gb,
+            linux_rootfs=args.linux_rootfs,
+            gzip_out=not args.no_gzip,
+        )
+        for cmd in cmds:
+            _run_cmd(cmd, workspace / "ChromaOS", args.dry_run)
+
+    if args.task in ("verify", "all"):
+        v_cmd = plan_verify_command(workspace, board_cfg, out_dir)
+        _run_cmd(v_cmd, workspace / "ChromaOS", args.dry_run)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

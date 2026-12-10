@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+sources/
+output/
+cache/
+dist/
+work/
+.DS_Store

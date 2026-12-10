@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Armbian-style unified entrypoint for Project ChromaOS builds.
+# Supports both KEY=VALUE syntax (BOARD=xiaomi-piano TASK=image) and --flags.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+BOARD=""
+TASK="image"
+WORKSPACE="$(dirname "$SCRIPT_DIR")"
+VMWARE=""
+LINUX_ROOTFS=""
+MODE=""
+SIZE_GB=""
+OUT=""
+NO_GZIP=0
+DRY_RUN=0
+LIST_BOARDS=0
+
+usage() {
+  cat <<'EOF'
+Usage: ./compile.sh [BOARD=xiaomi-piano] [TASK=...] [options]
+
+Tasks:
+  sync       Clone/update all required Project-ChromaOS repositories in WORKSPACE
+  firmware   Stage shared firmware_sets from Project-ChromaOS/firmware
+  kernel     Build kernel Image, DTB, and modules.tar.zst via linux-chromaos
+  uefi       Print or run UEFI-ChromaOS Mu-Silicium + Visor build instructions
+  image      Run ChromaOS/tools/chroma-build.py
+  verify     Run ChromaOS/tools/verify-image.py
+  all        Run firmware -> kernel -> image -> verify
+
+Options / Env Vars:
+  --board, BOARD=...          Board config under boards/<board>.yaml
+  --task, TASK=...            Pipeline task (default: image)
+  --workspace, WORKSPACE=...  Parent directory containing ChromaOS repos (default: ../)
+  --vmware, VMWARE=...        Path to official FydeOS VMware .vmdk / .ova / .img
+  --linux-rootfs PATH         Optional pre-built Linux container tarball/dir
+  --mode, MODE=...            loopback | raw | both (default from board yaml)
+  --size-gb, SIZE_GB=...      Target disk size in GiB (default from board yaml)
+  --out, OUT=...              Output directory (default: output/<board>)
+  --no-gzip                   Skip gzip compression on output image
+  --list-boards               List available boards and exit
+  --dry-run                   Print resolved commands without executing
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    BOARD=*) BOARD="${1#BOARD=}"; shift ;;
+    TASK=*) TASK="${1#TASK=}"; shift ;;
+    WORKSPACE=*) WORKSPACE="${1#WORKSPACE=}"; shift ;;
+    VMWARE=*) VMWARE="${1#VMWARE=}"; shift ;;
+    MODE=*) MODE="${1#MODE=}"; shift ;;
+    SIZE_GB=*) SIZE_GB="${1#SIZE_GB=}"; shift ;;
+    OUT=*) OUT="${1#OUT=}"; shift ;;
+    --board) BOARD="${2:?missing board}"; shift 2 ;;
+    --task) TASK="${2:?missing task}"; shift 2 ;;
+    --workspace) WORKSPACE="${2:?missing workspace}"; shift 2 ;;
+    --vmware) VMWARE="${2:?missing vmware path}"; shift 2 ;;
+    --linux-rootfs) LINUX_ROOTFS="${2:?missing rootfs path}"; shift 2 ;;
+    --mode) MODE="${2:?missing mode}"; shift 2 ;;
+    --size-gb) SIZE_GB="${2:?missing size-gb}"; shift 2 ;;
+    --out) OUT="${2:?missing out}"; shift 2 ;;
+    --no-gzip) NO_GZIP=1; shift ;;
+    --list-boards) LIST_BOARDS=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+PY_ARGS=()
+[[ "$LIST_BOARDS" -eq 1 ]] && PY_ARGS+=(--list-boards)
+[[ -n "$BOARD" ]] && PY_ARGS+=(--board "$BOARD")
+[[ -n "$TASK" ]] && PY_ARGS+=(--task "$TASK")
+[[ -n "$WORKSPACE" ]] && PY_ARGS+=(--workspace "$WORKSPACE")
+[[ -n "$VMWARE" ]] && PY_ARGS+=(--vmware "$VMWARE")
+[[ -n "$LINUX_ROOTFS" ]] && PY_ARGS+=(--linux-rootfs "$LINUX_ROOTFS")
+[[ -n "$MODE" ]] && PY_ARGS+=(--mode "$MODE")
+[[ -n "$SIZE_GB" ]] && PY_ARGS+=(--size-gb "$SIZE_GB")
+[[ -n "$OUT" ]] && PY_ARGS+=(--out "$OUT")
+[[ "$NO_GZIP" -eq 1 ]] && PY_ARGS+=(--no-gzip)
+[[ "$DRY_RUN" -eq 1 ]] && PY_ARGS+=(--dry-run)
+
+exec python3 "$SCRIPT_DIR/lib/chroma_meta.py" "${PY_ARGS[@]}"

@@ -1,0 +1,33 @@
+# Project ChromaOS Build Framework (`build`)
+
+Unified Armbian-style orchestration workspace for **Project ChromaOS** — one command to sync source repositories, stage shared firmware sets, compile the Linux kernel & UEFI/Visor bootloader, build a bare-metal FydeOS/Linux image via [`ChromaOS`](https://github.com/Project-ChromaOS/ChromaOS), and run offline verification.
+
+```text
+compile.sh (BOARD=xiaomi-piano, TASK=all|sync|firmware|kernel|uefi|image|verify)
+   ├── Project-ChromaOS/UEFI-ChromaOS   (Mu-Silicium + selector + Visor)
+   ├── Project-ChromaOS/linux-chromaos  (ARM64 kernel Image + DTB + modules.tar.zst)
+   ├── Project-ChromaOS/firmware        (shared SoC/WLAN/board firmware sets)
+   ├── Project-ChromaOS/cros-container  (native pivot_root Linux container)
+   ├── Project-ChromaOS/device-*        (board device.yaml + overlays)
+   └── Project-ChromaOS/ChromaOS        (initramfs + patchers + GPT/ESP builder)
+```
+
+## Quick Start
+
+```bash
+# List configured board recipes
+./compile.sh --list-boards
+
+# Sync all repositories into ../ (or a custom --workspace)
+./compile.sh BOARD=xiaomi-piano TASK=sync
+
+# Build flashable release from a FydeOS VMware image
+sudo ./compile.sh BOARD=xiaomi-piano TASK=image \
+  VMWARE=/path/to/chromiumos.vmdk \
+  MODE=loopback SIZE_GB=20
+
+# Preview full pipeline without executing commands
+./compile.sh BOARD=xiaomi-piano TASK=all VMWARE=/path/to/chromiumos.vmdk --dry-run
+```
+
+See [`boards/xiaomi-piano.yaml`](boards/xiaomi-piano.yaml) and [`config/repos.yaml`](config/repos.yaml) for board recipes and upstream repositories.
