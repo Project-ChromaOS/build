@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     e2fsprogs \
     flex \
     gcc-aarch64-linux-gnu \
+    libc6-dev-arm64-cross \
     git \
     gzip \
     kmod \

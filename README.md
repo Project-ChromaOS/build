@@ -1,5 +1,9 @@
 # Project ChromaOS Build Framework (`build`)
 
+[![CI](https://github.com/Project-ChromaOS/build/actions/workflows/ci.yml/badge.svg)](https://github.com/Project-ChromaOS/build/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Docker: Ubuntu 24.04](https://img.shields.io/badge/Docker-Ubuntu%2024.04-blue)
+
 Unified multi-device build workspace for **Project ChromaOS** — one command to sync source repositories, stage shared firmware sets, compile the Linux kernel & UEFI/Visor bootloader, build a bare-metal FydeOS/Linux image via [`ChromaOS`](https://github.com/Project-ChromaOS/ChromaOS), and run offline verification.
 
 ```text
