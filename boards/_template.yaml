@@ -1,0 +1,30 @@
+board: vendor-codename
+name: Vendor Model Name
+vendor: vendor
+codename: codename
+soc: sm8550
+
+device_repo:
+  url: https://github.com/Project-ChromaOS/device-vendor-codename.git
+  branch: main
+  dir: device-vendor-codename
+
+kernel:
+  repo: linux-chromaos
+  branch: main
+  version: 7.4.0-chroma
+  dtb: qcom/sm8550-vendor-codename.dtb
+  fragments: []
+
+uefi:
+  repo: UEFI-ChromaOS
+  branch: main
+  type: systemd-boot
+  artifact_hint: uefi.img
+
+firmware_sets:
+  - common/regulatory
+
+image:
+  default_mode: loopback
+  default_size_gb: 20

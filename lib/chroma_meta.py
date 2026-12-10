@@ -27,7 +27,7 @@ def load_yaml(path: Path) -> dict:
 
 def list_boards(build_root: Path = BUILD_ROOT) -> list[str]:
     boards_dir = build_root / "boards"
-    return sorted(p.stem for p in boards_dir.glob("*.yaml"))
+    return sorted(p.stem for p in boards_dir.glob("*.yaml") if not p.name.startswith("_"))
 
 
 def load_board(board: str, build_root: Path = BUILD_ROOT) -> dict:
@@ -149,6 +149,25 @@ def plan_image_commands(
     return [validate_cmd, build_cmd]
 
 
+def plan_validate_commands(workspace: Path, board_cfg: dict) -> list[list[str]]:
+    chroma_repo = workspace / "ChromaOS"
+    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    fw_repo = workspace / "firmware"
+    cmds = [
+        [
+            sys.executable,
+            str(chroma_repo / "tools/validate-device.py"),
+            "--device",
+            str(dev_dir),
+            "--strict-files",
+        ]
+    ]
+    fw_sets = board_cfg.get("firmware_sets") or []
+    if fw_sets and fw_repo.is_dir():
+        cmds.append([sys.executable, "-m", "unittest", "discover", "-s", str(fw_repo / "tests"), "-v"])
+    return cmds
+
+
 def plan_verify_command(workspace: Path, board_cfg: dict, out_dir: Path) -> list[str]:
     chroma_repo = workspace / "ChromaOS"
     return [
@@ -171,7 +190,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Project ChromaOS multi-device build orchestrator")
     ap.add_argument("--list-boards", action="store_true")
     ap.add_argument("--board", help="Board config name under boards/<board>.yaml")
-    ap.add_argument("--task", default="image", choices=("sync", "firmware", "kernel", "uefi", "image", "verify", "all"))
+    ap.add_argument("--task", default="image", choices=("sync", "validate", "firmware", "kernel", "uefi", "image", "verify", "all"))
     ap.add_argument("--workspace", type=Path, default=BUILD_ROOT.parent)
     ap.add_argument("--vmware", type=Path)
     ap.add_argument("--linux-rootfs", type=Path)
@@ -200,6 +219,10 @@ def main() -> int:
         for cmd, cwd in plan_sync_commands(workspace, board_cfg, repos_cfg):
             _run_cmd(cmd, cwd, args.dry_run)
         return 0
+
+    if args.task in ("validate", "all"):
+        for cmd in plan_validate_commands(workspace, board_cfg):
+            _run_cmd(cmd, workspace, args.dry_run)
 
     if args.task in ("firmware", "all"):
         fw_cmd = plan_firmware_command(workspace, board_cfg, args.board)

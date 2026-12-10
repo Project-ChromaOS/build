@@ -16,6 +16,7 @@ class TestChromaMetaBuild(unittest.TestCase):
         self.assertIn("firmware", repos["core"])
         boards = chroma_meta.list_boards(BUILD_ROOT)
         self.assertIn("xiaomi-piano", boards)
+        self.assertNotIn("_template", boards)
         cfg = chroma_meta.load_board("xiaomi-piano", BUILD_ROOT)
         self.assertEqual(cfg["codename"], "piano")
         self.assertEqual(cfg["soc"], "sm8750")

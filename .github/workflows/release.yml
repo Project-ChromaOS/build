@@ -1,0 +1,69 @@
+name: Build Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: Board recipe name under boards/
+        required: true
+        default: xiaomi-piano
+      vmware_url:
+        description: Direct URL to FydeOS VMware image (.vmdk/.ova/.img or .tar.xz/.zip)
+        required: true
+      mode:
+        description: Output mode
+        type: choice
+        options: ["loopback", "raw", "both"]
+        default: loopback
+      size_gb:
+        description: Target image size in GiB
+        required: true
+        default: "20"
+
+jobs:
+  build-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: build
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu qemu-utils dosfstools e2fsprogs cpio tar zstd pigz python3-yaml
+
+      - name: Validate board recipe & sync Project ChromaOS repos
+        run: |
+          ./build/compile.sh BOARD="${{ inputs.board }}" TASK=sync WORKSPACE="$PWD"
+
+      - name: Validate device manifest & shared firmware sets
+        run: |
+          ./build/compile.sh BOARD="${{ inputs.board }}" TASK=validate WORKSPACE="$PWD"
+
+      - name: Download & extract VMware payload
+        run: |
+          mkdir -p /tmp/vmware
+          curl -fSL "${{ inputs.vmware_url }}" -o /tmp/vmware/payload
+          if file /tmp/vmware/payload | grep -qiE 'tar|gzip|xz|zstd'; then
+            tar -xf /tmp/vmware/payload -C /tmp/vmware
+          elif file /tmp/vmware/payload | grep -qi zip; then
+            unzip -q /tmp/vmware/payload -d /tmp/vmware
+          else
+            mv /tmp/vmware/payload /tmp/vmware/chromiumos.vmdk
+          fi
+          find /tmp/vmware -maxdepth 3 \( -name '*.vmdk' -o -name '*.ova' -o -name '*.raw' -o -name '*.img' \) | head -n 1 > /tmp/vmware_path.txt
+
+      - name: Build & verify bare-metal ChromaOS release
+        run: |
+          VMWARE_IMG="$(cat /tmp/vmware_path.txt)"
+          sudo ./build/compile.sh BOARD="${{ inputs.board }}" TASK=image WORKSPACE="$PWD" \
+            VMWARE="$VMWARE_IMG" MODE="${{ inputs.mode }}" SIZE_GB="${{ inputs.size_gb }}" OUT="$PWD/release-${{ inputs.board }}"
+          sudo ./build/compile.sh BOARD="${{ inputs.board }}" TASK=verify WORKSPACE="$PWD" \
+            OUT="$PWD/release-${{ inputs.board }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chroma-${{ inputs.board }}-${{ inputs.mode }}
+          path: release-${{ inputs.board }}

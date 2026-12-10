@@ -16,6 +16,7 @@ SIZE_GB=""
 OUT=""
 NO_GZIP=0
 DRY_RUN=0
+USE_DOCKER=0
 LIST_BOARDS=0
 
 usage() {
@@ -24,12 +25,13 @@ Usage: ./compile.sh [BOARD=xiaomi-piano] [TASK=...] [options]
 
 Tasks:
   sync       Clone/update all required Project-ChromaOS repositories in WORKSPACE
+  validate   Validate board recipe, device.yaml (--strict-files), and firmware_sets
   firmware   Stage shared firmware_sets from Project-ChromaOS/firmware
   kernel     Build kernel Image, DTB, and modules.tar.zst via linux-chromaos
   uefi       Print or run UEFI-ChromaOS Mu-Silicium + Visor build instructions
   image      Run ChromaOS/tools/chroma-build.py
   verify     Run ChromaOS/tools/verify-image.py
-  all        Run firmware -> kernel -> image -> verify
+  all        Run validate -> firmware -> kernel -> image -> verify
 
 Options / Env Vars:
   --board, BOARD=...          Board config under boards/<board>.yaml
@@ -40,12 +42,14 @@ Options / Env Vars:
   --mode, MODE=...            loopback | raw | both (default from board yaml)
   --size-gb, SIZE_GB=...      Target disk size in GiB (default from board yaml)
   --out, OUT=...              Output directory (default: output/<board>)
+  --docker                    Run inside build/docker/Dockerfile container
   --no-gzip                   Skip gzip compression on output image
   --list-boards               List available boards and exit
   --dry-run                   Print resolved commands without executing
 EOF
 }
 
+ORIG_ARGS=("$@")
 while [[ $# -gt 0 ]]; do
   case "$1" in
     BOARD=*) BOARD="${1#BOARD=}"; shift ;;
@@ -63,6 +67,7 @@ while [[ $# -gt 0 ]]; do
     --mode) MODE="${2:?missing mode}"; shift 2 ;;
     --size-gb) SIZE_GB="${2:?missing size-gb}"; shift 2 ;;
     --out) OUT="${2:?missing out}"; shift 2 ;;
+    --docker) USE_DOCKER=1; shift ;;
     --no-gzip) NO_GZIP=1; shift ;;
     --list-boards) LIST_BOARDS=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -70,6 +75,24 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ "$USE_DOCKER" -eq 1 ]]; then
+  IMAGE_TAG="${CHROMA_DOCKER_IMAGE:-chroma-build:ubuntu24.04}"
+  WS_ABS="$(cd "$WORKSPACE" && pwd)"
+  INNER_ARGS=()
+  for a in "${ORIG_ARGS[@]}"; do
+    [[ "$a" == "--docker" ]] && continue
+    INNER_ARGS+=("$a")
+  done
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "+ docker build -t $IMAGE_TAG -f $SCRIPT_DIR/docker/Dockerfile $SCRIPT_DIR"
+    echo "+ docker run --rm --privileged -v $WS_ABS:/workspace -w /workspace/$(basename "$SCRIPT_DIR") $IMAGE_TAG ./compile.sh ${INNER_ARGS[*]} --workspace /workspace"
+    exit 0
+  fi
+  docker build -t "$IMAGE_TAG" -f "$SCRIPT_DIR/docker/Dockerfile" "$SCRIPT_DIR"
+  exec docker run --rm --privileged -v "$WS_ABS:/workspace" -w "/workspace/$(basename "$SCRIPT_DIR")" \
+    "$IMAGE_TAG" ./compile.sh "${INNER_ARGS[@]}" --workspace /workspace
+fi
 
 PY_ARGS=()
 [[ "$LIST_BOARDS" -eq 1 ]] && PY_ARGS+=(--list-boards)

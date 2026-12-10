@@ -20,3 +20,4 @@ jobs:
       - run: |
           ./compile.sh --list-boards
           ./compile.sh BOARD=xiaomi-piano TASK=all VMWARE=/tmp/fake.vmdk --dry-run
+          ./compile.sh BOARD=xiaomi-piano TASK=image VMWARE=/tmp/fake.vmdk --docker --dry-run

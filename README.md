@@ -21,7 +21,10 @@ compile.sh (BOARD=xiaomi-piano, TASK=all|sync|firmware|kernel|uefi|image|verify)
 # Sync all repositories into ../ (or a custom --workspace)
 ./compile.sh BOARD=xiaomi-piano TASK=sync
 
-# Build flashable release from a FydeOS VMware image
+# Cross-validate board recipe, device.yaml (--strict-files), and firmware_sets
+./compile.sh BOARD=xiaomi-piano TASK=validate
+
+# Build flashable release from a FydeOS VMware image (or add --docker)
 sudo ./compile.sh BOARD=xiaomi-piano TASK=image \
   VMWARE=/path/to/chromiumos.vmdk \
   MODE=loopback SIZE_GB=20
