@@ -12,15 +12,17 @@ device_repo:
 kernel:
   repo: linux-chromaos
   branch: main
-  version: 7.4.0-rc2-piano-fydeos
+  version: 7.4.0-rc6-piano-fydeos
   dtb: qcom/sm8750-xiaomi-piano-desktop.dtb
   fragments:
     - sm8750-desktop.config
+    - sm8750-netfilter.config
     - sm8750-peripherals.config
     - sm8750-waydroid.config
     - piano-desktop-diag.config
     - piano-persistent.config
     - piano-release.config
+    - chromaos-fydeos.config
 
 uefi:
   repo: UEFI-ChromaOS
