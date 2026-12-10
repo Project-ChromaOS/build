@@ -14,6 +14,10 @@ LINUX_ROOTFS=""
 MODE=""
 SIZE_GB=""
 OUT=""
+VENDOR=""
+CODENAME=""
+SOC=""
+GPU_PROFILE="generic-drm"
 NO_GZIP=0
 DRY_RUN=0
 USE_DOCKER=0
@@ -26,6 +30,7 @@ Usage: ./compile.sh [BOARD=xiaomi-piano] [TASK=...] [options]
 Tasks:
   sync       Clone/update all required Project-ChromaOS repositories in WORKSPACE
   validate   Validate board recipe, device.yaml (--strict-files), and firmware_sets
+  new-board  Scaffold device-<vendor>-<codename> and boards/<vendor>-<codename>.yaml
   firmware   Stage shared firmware_sets from Project-ChromaOS/firmware
   kernel     Build kernel Image, DTB, and modules.tar.zst via linux-chromaos
   uefi       Print or run UEFI-ChromaOS Mu-Silicium + Visor build instructions
@@ -42,6 +47,7 @@ Options / Env Vars:
   --mode, MODE=...            loopback | raw | both (default from board yaml)
   --size-gb, SIZE_GB=...      Target disk size in GiB (default from board yaml)
   --out, OUT=...              Output directory (default: output/<board>)
+  --vendor / --codename / --soc / --gpu-profile   Metadata for TASK=new-board
   --docker                    Run inside build/docker/Dockerfile container
   --no-gzip                   Skip gzip compression on output image
   --list-boards               List available boards and exit
@@ -59,6 +65,10 @@ while [[ $# -gt 0 ]]; do
     MODE=*) MODE="${1#MODE=}"; shift ;;
     SIZE_GB=*) SIZE_GB="${1#SIZE_GB=}"; shift ;;
     OUT=*) OUT="${1#OUT=}"; shift ;;
+    VENDOR=*) VENDOR="${1#VENDOR=}"; shift ;;
+    CODENAME=*) CODENAME="${1#CODENAME=}"; shift ;;
+    SOC=*) SOC="${1#SOC=}"; shift ;;
+    GPU_PROFILE=*) GPU_PROFILE="${1#GPU_PROFILE=}"; shift ;;
     --board) BOARD="${2:?missing board}"; shift 2 ;;
     --task) TASK="${2:?missing task}"; shift 2 ;;
     --workspace) WORKSPACE="${2:?missing workspace}"; shift 2 ;;
@@ -67,6 +77,10 @@ while [[ $# -gt 0 ]]; do
     --mode) MODE="${2:?missing mode}"; shift 2 ;;
     --size-gb) SIZE_GB="${2:?missing size-gb}"; shift 2 ;;
     --out) OUT="${2:?missing out}"; shift 2 ;;
+    --vendor) VENDOR="${2:?missing vendor}"; shift 2 ;;
+    --codename) CODENAME="${2:?missing codename}"; shift 2 ;;
+    --soc) SOC="${2:?missing soc}"; shift 2 ;;
+    --gpu-profile) GPU_PROFILE="${2:?missing gpu-profile}"; shift 2 ;;
     --docker) USE_DOCKER=1; shift ;;
     --no-gzip) NO_GZIP=1; shift ;;
     --list-boards) LIST_BOARDS=1; shift ;;
@@ -106,5 +120,9 @@ PY_ARGS=()
 [[ -n "$OUT" ]] && PY_ARGS+=(--out "$OUT")
 [[ "$NO_GZIP" -eq 1 ]] && PY_ARGS+=(--no-gzip)
 [[ "$DRY_RUN" -eq 1 ]] && PY_ARGS+=(--dry-run)
+[[ -n "$VENDOR" ]] && PY_ARGS+=(--vendor "$VENDOR")
+[[ -n "$CODENAME" ]] && PY_ARGS+=(--codename "$CODENAME")
+[[ -n "$SOC" ]] && PY_ARGS+=(--soc "$SOC")
+[[ -n "$GPU_PROFILE" ]] && PY_ARGS+=(--gpu-profile "$GPU_PROFILE")
 
 exec python3 "$SCRIPT_DIR/lib/chroma_meta.py" "${PY_ARGS[@]}"

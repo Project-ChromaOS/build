@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -40,6 +41,26 @@ class TestChromaMetaBuild(unittest.TestCase):
         )
         self.assertEqual(len(imgs), 2)
         self.assertIn("--firmware-repo", imgs[1])
+
+    def test_create_board_scaffold(self):
+        ws = BUILD_ROOT.parent
+        if not (ws / "ChromaOS/tools/new-device.py").is_file():
+            self.skipTest("Sibling ChromaOS checkout not present")
+        with tempfile.TemporaryDirectory() as td:
+            tmp_ws = Path(td)
+            # Symlink ChromaOS so new-device.py runs into tmp_ws/device-*
+            (tmp_ws / "ChromaOS").symlink_to(ws / "ChromaOS")
+            board_yaml = chroma_meta.create_board_scaffold(
+                workspace=tmp_ws,
+                vendor="demo",
+                codename="pad",
+                soc="sm8550",
+                build_root=tmp_ws,
+            )
+            self.assertTrue(board_yaml.is_file())
+            self.assertTrue((tmp_ws / "device-demo-pad/device.yaml").is_file())
+            loaded = chroma_meta.load_board("demo-pad", tmp_ws)
+            self.assertEqual(loaded["soc"], "sm8550")
 
 
 if __name__ == "__main__":

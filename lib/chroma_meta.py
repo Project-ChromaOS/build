@@ -186,17 +186,92 @@ def _run_cmd(cmd: list[str], cwd: Path, dry_run: bool) -> None:
         subprocess.run(cmd, cwd=str(cwd), check=True)
 
 
+def create_board_scaffold(
+    workspace: Path,
+    vendor: str,
+    codename: str,
+    soc: str,
+    gpu_profile: str = "generic-drm",
+    kver: str = "7.4.0-chroma",
+    build_root: Path = BUILD_ROOT,
+    dry_run: bool = False,
+) -> Path:
+    import yaml  # type: ignore
+
+    board_slug = f"{vendor.strip().lower()}-{codename.strip().lower()}"
+    dev_dir = workspace / f"device-{board_slug}"
+    chroma_repo = workspace / "ChromaOS"
+    cmd = [
+        sys.executable,
+        str(chroma_repo / "tools/new-device.py"),
+        "--vendor",
+        vendor,
+        "--codename",
+        codename,
+        "--soc",
+        soc,
+        "--gpu-profile",
+        gpu_profile,
+        "--kver",
+        kver,
+        "--out",
+        str(dev_dir),
+    ]
+    _run_cmd(cmd, chroma_repo if chroma_repo.is_dir() else workspace, dry_run)
+
+    board_yaml = build_root / "boards" / f"{board_slug}.yaml"
+    recipe = {
+        "board": board_slug,
+        "name": f"{vendor.strip().title()} {codename.strip()}",
+        "vendor": vendor.strip().lower(),
+        "codename": codename.strip().lower(),
+        "soc": soc.strip().lower(),
+        "device_repo": {
+            "url": f"https://github.com/Project-ChromaOS/device-{board_slug}.git",
+            "branch": "main",
+            "dir": f"device-{board_slug}",
+        },
+        "kernel": {
+            "repo": "linux-chromaos",
+            "branch": "main",
+            "version": kver,
+            "dtb": f"qcom/{soc.strip().lower()}-{board_slug}.dtb",
+            "fragments": [],
+        },
+        "uefi": {
+            "repo": "UEFI-ChromaOS",
+            "branch": "main",
+            "type": "systemd-boot",
+            "artifact_hint": "uefi.img",
+        },
+        "firmware_sets": ["common/regulatory"],
+        "image": {"default_mode": "loopback", "default_size_gb": 20},
+    }
+    if not dry_run:
+        board_yaml.parent.mkdir(parents=True, exist_ok=True)
+        board_yaml.write_text(yaml.safe_dump(recipe, sort_keys=False), encoding="utf-8")
+        print(f"[PASS] Registered board recipe at {board_yaml}")
+    else:
+        print(f"+ write {board_yaml}")
+    return board_yaml
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Project ChromaOS multi-device build orchestrator")
     ap.add_argument("--list-boards", action="store_true")
     ap.add_argument("--board", help="Board config name under boards/<board>.yaml")
-    ap.add_argument("--task", default="image", choices=("sync", "validate", "firmware", "kernel", "uefi", "image", "verify", "all"))
+    ap.add_argument("--task", default="image", choices=("sync", "validate", "new-board", "firmware", "kernel", "uefi", "image", "verify", "all"))
     ap.add_argument("--workspace", type=Path, default=BUILD_ROOT.parent)
     ap.add_argument("--vmware", type=Path)
     ap.add_argument("--linux-rootfs", type=Path)
     ap.add_argument("--mode", choices=("loopback", "raw", "both"))
     ap.add_argument("--size-gb", type=int)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--vendor")
+    ap.add_argument("--codename")
+    ap.add_argument("--soc")
+    ap.add_argument("--gpu-profile", default="generic-drm")
+    ap.add_argument("--kver", default="7.4.0-chroma")
     ap.add_argument("--no-gzip", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -207,10 +282,24 @@ def main() -> int:
             print(f"{b:16s}  {cfg.get('name', b)} ({cfg.get('soc', '?')})")
         return 0
 
+    workspace = args.workspace.resolve()
+    if args.task == "new-board":
+        if not (args.vendor and args.codename and args.soc):
+            ap.error("TASK=new-board requires --vendor, --codename, and --soc")
+        create_board_scaffold(
+            workspace=workspace,
+            vendor=args.vendor,
+            codename=args.codename,
+            soc=args.soc,
+            gpu_profile=args.gpu_profile,
+            kver=args.kver,
+            dry_run=args.dry_run,
+        )
+        return 0
+
     if not args.board:
         ap.error("--board / BOARD=... is required (or pass --list-boards)")
 
-    workspace = args.workspace.resolve()
     repos_cfg = load_yaml(BUILD_ROOT / "config/repos.yaml")
     board_cfg = load_board(args.board)
     out_dir = (args.out or (BUILD_ROOT / "output" / args.board)).resolve()
