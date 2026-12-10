@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Armbian-style unified entrypoint for Project ChromaOS builds.
+# Unified multi-device build entrypoint for Project ChromaOS.
 # Supports both KEY=VALUE syntax (BOARD=xiaomi-piano TASK=image) and --flags.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

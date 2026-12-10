@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Armbian-style meta-build orchestrator for Project ChromaOS.
+Unified multi-device build orchestrator for Project ChromaOS.
 Coordinates repo sync, shared firmware staging, kernel packaging, UEFI hints,
 ChromaOS image construction, and offline verification.
 """
@@ -168,7 +168,7 @@ def _run_cmd(cmd: list[str], cwd: Path, dry_run: bool) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Project ChromaOS Armbian-style meta-builder")
+    ap = argparse.ArgumentParser(description="Project ChromaOS multi-device build orchestrator")
     ap.add_argument("--list-boards", action="store_true")
     ap.add_argument("--board", help="Board config name under boards/<board>.yaml")
     ap.add_argument("--task", default="image", choices=("sync", "firmware", "kernel", "uefi", "image", "verify", "all"))

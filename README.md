@@ -1,6 +1,6 @@
 # Project ChromaOS Build Framework (`build`)
 
-Unified Armbian-style orchestration workspace for **Project ChromaOS** — one command to sync source repositories, stage shared firmware sets, compile the Linux kernel & UEFI/Visor bootloader, build a bare-metal FydeOS/Linux image via [`ChromaOS`](https://github.com/Project-ChromaOS/ChromaOS), and run offline verification.
+Unified multi-device build workspace for **Project ChromaOS** — one command to sync source repositories, stage shared firmware sets, compile the Linux kernel & UEFI/Visor bootloader, build a bare-metal FydeOS/Linux image via [`ChromaOS`](https://github.com/Project-ChromaOS/ChromaOS), and run offline verification.
 
 ```text
 compile.sh (BOARD=xiaomi-piano, TASK=all|sync|firmware|kernel|uefi|image|verify)
