@@ -33,4 +33,4 @@ sudo ./compile.sh BOARD=xiaomi-piano TASK=image \
 ./compile.sh BOARD=xiaomi-piano TASK=all VMWARE=/path/to/chromiumos.vmdk --dry-run
 ```
 
-See [`boards/xiaomi-piano.yaml`](boards/xiaomi-piano.yaml) and [`config/repos.yaml`](config/repos.yaml) for board recipes and upstream repositories.
+See [`boards/xiaomi-piano.yaml`](boards/xiaomi-piano.yaml), [`config/repos.yaml`](config/repos.yaml), and the [**Project ChromaOS Porting Handbook**](https://github.com/Project-ChromaOS/docs) for full documentation.
