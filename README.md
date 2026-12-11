@@ -38,3 +38,7 @@ sudo ./compile.sh BOARD=xiaomi-piano TASK=image \
 ```
 
 See [`boards/xiaomi-piano.yaml`](boards/xiaomi-piano.yaml), [`config/repos.yaml`](config/repos.yaml), and the [**Project ChromaOS Porting Handbook**](https://github.com/Project-ChromaOS/docs) for full documentation.
+
+## Community
+
+- **QQ Group (交流群)**: `1092274657`
