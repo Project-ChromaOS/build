@@ -42,6 +42,14 @@ class TestChromaMetaBuild(unittest.TestCase):
         self.assertEqual(len(imgs), 2)
         self.assertIn("--firmware-repo", imgs[1])
 
+        self.assertIn("chromebookos", cfg)
+        cb_cmds = chroma_meta.plan_chromebookos_commands(
+            ws, cfg, Path("/tmp/recovery.bin"), Path("/tmp/out")
+        )
+        self.assertEqual(len(cb_cmds), 2)
+        self.assertTrue(cb_cmds[0][1].endswith("prepare_chromebookos.sh"))
+        self.assertTrue(cb_cmds[1][1].endswith("update_overlays_and_initrd.sh"))
+
     def test_create_board_scaffold(self):
         ws = BUILD_ROOT.parent
         if not (ws / "ChromaOS/tools/new-device.py").is_file():

@@ -39,3 +39,9 @@ firmware_sets:
 image:
   default_mode: loopback
   default_size_gb: 20
+
+chromebookos:
+  kernel_version: 7.4.0-rc6-chromaos
+  kconfig: chromebookos/piano_7.4_rc6.config
+  display_mode: 3200x2136
+  turnip_tu_debug: noubwc

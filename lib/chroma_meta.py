@@ -180,6 +180,21 @@ def plan_verify_command(workspace: Path, board_cfg: dict, out_dir: Path) -> list
     ]
 
 
+def plan_chromebookos_commands(
+    workspace: Path,
+    board_cfg: dict,
+    recovery: Path | None,
+    out_dir: Path,
+) -> list[list[str]]:
+    chroma_repo = workspace / "ChromaOS"
+    cb_dir = chroma_repo / "chromebookos"
+    cmds: list[list[str]] = []
+    if recovery is not None:
+        cmds.append(["bash", str(cb_dir / "prepare_chromebookos.sh"), str(recovery), str(out_dir)])
+    cmds.append(["bash", str(cb_dir / "update_overlays_and_initrd.sh")])
+    return cmds
+
+
 def _run_cmd(cmd: list[str], cwd: Path, dry_run: bool) -> None:
     print("+", " ".join(shlex.quote(c) for c in cmd), flush=True)
     if not dry_run:
@@ -260,9 +275,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Project ChromaOS multi-device build orchestrator")
     ap.add_argument("--list-boards", action="store_true")
     ap.add_argument("--board", help="Board config name under boards/<board>.yaml")
-    ap.add_argument("--task", default="image", choices=("sync", "validate", "new-board", "firmware", "kernel", "uefi", "image", "verify", "all"))
+    ap.add_argument("--task", default="image", choices=("sync", "validate", "new-board", "firmware", "kernel", "uefi", "image", "chromebookos", "verify", "all"))
     ap.add_argument("--workspace", type=Path, default=BUILD_ROOT.parent)
     ap.add_argument("--vmware", type=Path)
+    ap.add_argument("--recovery", type=Path)
     ap.add_argument("--linux-rootfs", type=Path)
     ap.add_argument("--mode", choices=("loopback", "raw", "both"))
     ap.add_argument("--size-gb", type=int)
@@ -347,6 +363,16 @@ def main() -> int:
         )
         for cmd in cmds:
             _run_cmd(cmd, workspace / "ChromaOS", args.dry_run)
+
+    if args.task == "chromebookos":
+        for cmd in plan_chromebookos_commands(
+            workspace=workspace,
+            board_cfg=board_cfg,
+            recovery=args.recovery,
+            out_dir=out_dir,
+        ):
+            _run_cmd(cmd, workspace / "ChromaOS", args.dry_run)
+        return 0
 
     if args.task in ("verify", "all"):
         v_cmd = plan_verify_command(workspace, board_cfg, out_dir)

@@ -10,6 +10,7 @@ BOARD=""
 TASK="image"
 WORKSPACE="$(dirname "$SCRIPT_DIR")"
 VMWARE=""
+RECOVERY=""
 LINUX_ROOTFS=""
 MODE=""
 SIZE_GB=""
@@ -35,6 +36,7 @@ Tasks:
   kernel     Build kernel Image, DTB, and modules.tar.zst via linux-chromaos
   uefi       Print or run UEFI-ChromaOS Mu-Silicium + Visor build instructions
   image      Run ChromaOS/tools/chroma-build.py
+  chromebookos  Prepare ChromebookOS (Android 17 Desktop) images, overlays & initramfs
   verify     Run ChromaOS/tools/verify-image.py
   all        Run validate -> firmware -> kernel -> image -> verify
 
@@ -43,6 +45,7 @@ Options / Env Vars:
   --task, TASK=...            Pipeline task (default: image)
   --workspace, WORKSPACE=...  Parent directory containing ChromaOS repos (default: ../)
   --vmware, VMWARE=...        Path to official FydeOS VMware .vmdk / .ova / .img
+  --recovery, RECOVERY=...    Path to ChromebookOS recovery .bin (for TASK=chromebookos)
   --linux-rootfs PATH         Optional pre-built Linux container tarball/dir
   --mode, MODE=...            loopback | raw | both (default from board yaml)
   --size-gb, SIZE_GB=...      Target disk size in GiB (default from board yaml)
@@ -62,6 +65,7 @@ while [[ $# -gt 0 ]]; do
     TASK=*) TASK="${1#TASK=}"; shift ;;
     WORKSPACE=*) WORKSPACE="${1#WORKSPACE=}"; shift ;;
     VMWARE=*) VMWARE="${1#VMWARE=}"; shift ;;
+    RECOVERY=*) RECOVERY="${1#RECOVERY=}"; shift ;;
     MODE=*) MODE="${1#MODE=}"; shift ;;
     SIZE_GB=*) SIZE_GB="${1#SIZE_GB=}"; shift ;;
     OUT=*) OUT="${1#OUT=}"; shift ;;
@@ -73,6 +77,7 @@ while [[ $# -gt 0 ]]; do
     --task) TASK="${2:?missing task}"; shift 2 ;;
     --workspace) WORKSPACE="${2:?missing workspace}"; shift 2 ;;
     --vmware) VMWARE="${2:?missing vmware path}"; shift 2 ;;
+    --recovery) RECOVERY="${2:?missing recovery path}"; shift 2 ;;
     --linux-rootfs) LINUX_ROOTFS="${2:?missing rootfs path}"; shift 2 ;;
     --mode) MODE="${2:?missing mode}"; shift 2 ;;
     --size-gb) SIZE_GB="${2:?missing size-gb}"; shift 2 ;;
@@ -114,6 +119,7 @@ PY_ARGS=()
 [[ -n "$TASK" ]] && PY_ARGS+=(--task "$TASK")
 [[ -n "$WORKSPACE" ]] && PY_ARGS+=(--workspace "$WORKSPACE")
 [[ -n "$VMWARE" ]] && PY_ARGS+=(--vmware "$VMWARE")
+[[ -n "$RECOVERY" ]] && PY_ARGS+=(--recovery "$RECOVERY")
 [[ -n "$LINUX_ROOTFS" ]] && PY_ARGS+=(--linux-rootfs "$LINUX_ROOTFS")
 [[ -n "$MODE" ]] && PY_ARGS+=(--mode "$MODE")
 [[ -n "$SIZE_GB" ]] && PY_ARGS+=(--size-gb "$SIZE_GB")
