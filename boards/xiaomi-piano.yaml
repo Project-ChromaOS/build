@@ -41,7 +41,7 @@ image:
   default_size_gb: 20
 
 chromebookos:
-  kernel_version: 7.4.0-rc6-chromaos
+  kernel_version: 7.4.0-rc6-ChromaOS
   kconfig: chromebookos/piano_7.4_rc6.config
   display_mode: 3200x2136
   turnip_tu_debug: noubwc
