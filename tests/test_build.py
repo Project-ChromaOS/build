@@ -49,6 +49,7 @@ class TestChromaMetaBuild(unittest.TestCase):
         self.assertEqual(len(cb_cmds), 2)
         self.assertTrue(cb_cmds[0][1].endswith("prepare_chromebookos.sh"))
         self.assertTrue(cb_cmds[1][1].endswith("update_overlays_and_initrd.sh"))
+        self.assertEqual(cb_cmds[1][2], "/tmp/out")
 
     def test_create_board_scaffold(self):
         ws = BUILD_ROOT.parent

@@ -191,7 +191,7 @@ def plan_chromebookos_commands(
     cmds: list[list[str]] = []
     if recovery is not None:
         cmds.append(["bash", str(cb_dir / "prepare_chromebookos.sh"), str(recovery), str(out_dir)])
-    cmds.append(["bash", str(cb_dir / "update_overlays_and_initrd.sh")])
+    cmds.append(["bash", str(cb_dir / "update_overlays_and_initrd.sh"), str(out_dir)])
     return cmds
 
 
