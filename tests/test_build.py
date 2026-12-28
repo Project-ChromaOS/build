@@ -22,6 +22,20 @@ class TestChromaMetaBuild(unittest.TestCase):
         self.assertEqual(cfg["codename"], "piano")
         self.assertEqual(cfg["soc"], "sm8750")
 
+    def test_resolve_device_dir_subdir_and_legacy(self):
+        ws = Path("/tmp/ws")
+        cfg = chroma_meta.load_board("xiaomi-piano", BUILD_ROOT)
+        self.assertEqual(chroma_meta.resolve_device_dir(ws, cfg), ws / "device_xiaomi" / "piano")
+
+        legacy_cfg = {
+            "device_repo": {
+                "url": "https://github.com/example/device-legacy-board.git",
+                "branch": "main",
+                "dir": "device-legacy-board",
+            }
+        }
+        self.assertEqual(chroma_meta.resolve_device_dir(ws, legacy_cfg), ws / "device-legacy-board")
+
     def test_plan_sync_and_image_commands(self):
         repos = chroma_meta.load_yaml(BUILD_ROOT / "config/repos.yaml")
         cfg = chroma_meta.load_board("xiaomi-piano", BUILD_ROOT)
@@ -35,12 +49,15 @@ class TestChromaMetaBuild(unittest.TestCase):
 
         k_cmd = chroma_meta.plan_kernel_command(ws, cfg)
         self.assertIn("qcom/sm8750-xiaomi-piano-desktop.dtb", k_cmd)
+        self.assertIn("/tmp/ws/device_xiaomi/piano", k_cmd)
 
         imgs = chroma_meta.plan_image_commands(
             ws, cfg, "xiaomi-piano", Path("/tmp/in.vmdk"), Path("/tmp/out")
         )
         self.assertEqual(len(imgs), 2)
         self.assertIn("--firmware-repo", imgs[1])
+        self.assertIn("/tmp/ws/device_xiaomi/piano", imgs[0])
+        self.assertIn("/tmp/ws/device_xiaomi/piano", imgs[1])
 
         self.assertIn("chromebookos", cfg)
         cb_cmds = chroma_meta.plan_chromebookos_commands(
@@ -57,7 +74,7 @@ class TestChromaMetaBuild(unittest.TestCase):
             self.skipTest("Sibling ChromaOS checkout not present")
         with tempfile.TemporaryDirectory() as td:
             tmp_ws = Path(td)
-            # Symlink ChromaOS so new-device.py runs into tmp_ws/device-*
+            # Symlink ChromaOS so new-device.py runs into tmp_ws/device_<vendor>/<codename>
             (tmp_ws / "ChromaOS").symlink_to(ws / "ChromaOS")
             board_yaml = chroma_meta.create_board_scaffold(
                 workspace=tmp_ws,
@@ -67,9 +84,11 @@ class TestChromaMetaBuild(unittest.TestCase):
                 build_root=tmp_ws,
             )
             self.assertTrue(board_yaml.is_file())
-            self.assertTrue((tmp_ws / "device-demo-pad/device.yaml").is_file())
+            self.assertTrue((tmp_ws / "device_demo/pad/device.yaml").is_file())
             loaded = chroma_meta.load_board("demo-pad", tmp_ws)
             self.assertEqual(loaded["soc"], "sm8550")
+            self.assertEqual(loaded["device_repo"]["dir"], "device_demo")
+            self.assertEqual(loaded["device_repo"]["subdir"], "pad")
 
 
 if __name__ == "__main__":
