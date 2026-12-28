@@ -34,7 +34,8 @@ else
 fi
 mkdir -p artifacts/tmp/boot artifacts/output/{backup,uefi} records/progress
 if [[ -d "$inputs/toolchains/squash" ]]; then
-    cp -a --reflink=auto "$inputs/toolchains/squash" toolchains/
+    # The KVM guest sees /source but cannot resolve a host-side cache link.
+    cp -aH --reflink=auto "$inputs/toolchains/squash" toolchains/
 fi
 ln -s "$inputs/artifacts/tmp/pi5.raw" artifacts/tmp/pi5.raw
 grep '  artifacts/tmp/pi5\.raw$' "$manifest" > records/progress/pi5-raw.sha256
