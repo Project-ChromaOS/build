@@ -31,7 +31,7 @@ Usage: ./compile.sh [BOARD=xiaomi-piano] [TASK=...] [options]
 Tasks:
   sync       Clone/update all required Project-ChromaOS repositories in WORKSPACE
   validate   Validate board recipe, device.yaml (--strict-files), and firmware_sets
-  new-board  Scaffold device-<vendor>-<codename> and boards/<vendor>-<codename>.yaml
+  new-board  Scaffold device_<vendor>/<codename> and boards/<vendor>-<codename>.yaml
   firmware   Stage shared firmware_sets from Project-ChromaOS/firmware
   kernel     Build kernel Image, DTB, and modules.tar.zst via linux-chromaos
   uefi       Print or run UEFI-ChromaOS Mu-Silicium + Visor build instructions

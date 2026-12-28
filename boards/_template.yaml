@@ -5,9 +5,10 @@ codename: codename
 soc: sm8550
 
 device_repo:
-  url: https://github.com/Project-ChromaOS/device-vendor-codename.git
+  url: https://github.com/Project-ChromaOS/device_vendor.git
   branch: main
-  dir: device-vendor-codename
+  dir: device_vendor
+  subdir: codename
 
 kernel:
   repo: linux-chromaos

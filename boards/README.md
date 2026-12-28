@@ -11,7 +11,7 @@ Copy `_template.yaml` to `<vendor>-<codename>.yaml` (for example `oneplus-dodge.
 ## Schema
 
 - `board`: Board recipe slug matching the filename.
-- `device_repo`: Git URL, branch, and workspace directory name (`device-<vendor>-<codename>`).
+- `device_repo`: Git URL, branch, workspace vendor repo directory (`device_<vendor>`), and optional `subdir` (`<codename>`). Omit `subdir` only for legacy single-device repos.
 - `kernel`: Source repo (`linux-chromaos`), DTB path under `arch/arm64/boot/dts/`, expected `version`, and ordered Kconfig `fragments`.
 - `uefi`: Bootloader repo (`UEFI-ChromaOS` or external) and type (`mu-visor` or `systemd-boot`).
 - `firmware_sets`: List of shared firmware paths inside [`Project-ChromaOS/firmware`](https://github.com/Project-ChromaOS/firmware).

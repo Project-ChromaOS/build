@@ -55,12 +55,19 @@ def plan_sync_commands(workspace: Path, board_cfg: dict, repos_cfg: dict) -> lis
     return cmds
 
 
+def resolve_device_dir(workspace: Path, board_cfg: dict) -> Path:
+    dev_repo = board_cfg["device_repo"]
+    base = workspace / dev_repo["dir"]
+    subdir = (dev_repo.get("subdir") or "").strip("/")
+    return (base / subdir) if subdir else base
+
+
 def plan_firmware_command(workspace: Path, board_cfg: dict, board: str) -> list[str] | None:
     fw_sets = board_cfg.get("firmware_sets") or []
     if not fw_sets:
         return None
     fw_repo = workspace / "firmware"
-    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    dev_dir = resolve_device_dir(workspace, board_cfg)
     stage_out = BUILD_ROOT / "cache" / board / "firmware"
     cmd = [
         sys.executable,
@@ -79,7 +86,7 @@ def plan_firmware_command(workspace: Path, board_cfg: dict, board: str) -> list[
 def plan_kernel_command(workspace: Path, board_cfg: dict) -> list[str]:
     kcfg = board_cfg["kernel"]
     k_repo = workspace / kcfg.get("repo", "linux-chromaos")
-    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    dev_dir = resolve_device_dir(workspace, board_cfg)
     frags = " ".join(kcfg.get("fragments", []))
     cmd = [
         "bash",
@@ -113,7 +120,7 @@ def plan_image_commands(
         raise ValueError("--fydeos / FYDEOS=... is required for image / all tasks")
 
     chroma_repo = workspace / "ChromaOS"
-    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    dev_dir = resolve_device_dir(workspace, board_cfg)
     cc_repo = workspace / "cros-container"
     fw_repo = workspace / "firmware"
     img_cfg = board_cfg.get("image", {})
@@ -157,7 +164,7 @@ def plan_image_commands(
 
 def plan_validate_commands(workspace: Path, board_cfg: dict) -> list[list[str]]:
     chroma_repo = workspace / "ChromaOS"
-    dev_dir = workspace / board_cfg["device_repo"]["dir"]
+    dev_dir = resolve_device_dir(workspace, board_cfg)
     fw_repo = workspace / "firmware"
     cmds = [
         [
@@ -185,7 +192,7 @@ def plan_verify_command(workspace: Path, board_cfg: dict, out_dir: Path) -> list
         board_cfg["kernel"]["version"],
     ]
     if board_cfg.get("image", {}).get("allow_device_hooks") is True:
-        cmd += ["--device", str(workspace / board_cfg["device_repo"]["dir"]), "--allow-device-hooks"]
+        cmd += ["--device", str(resolve_device_dir(workspace, board_cfg)), "--allow-device-hooks"]
     return cmd
 
 
@@ -222,8 +229,11 @@ def create_board_scaffold(
 ) -> Path:
     import yaml  # type: ignore
 
-    board_slug = f"{vendor.strip().lower()}-{codename.strip().lower()}"
-    dev_dir = workspace / f"device-{board_slug}"
+    vendor_slug = vendor.strip().lower()
+    codename_slug = codename.strip().lower()
+    board_slug = f"{vendor_slug}-{codename_slug}"
+    repo_name = f"device_{vendor_slug}"
+    dev_dir = workspace / repo_name / codename_slug
     chroma_repo = workspace / "ChromaOS"
     cmd = [
         sys.executable,
@@ -247,13 +257,14 @@ def create_board_scaffold(
     recipe = {
         "board": board_slug,
         "name": f"{vendor.strip().title()} {codename.strip()}",
-        "vendor": vendor.strip().lower(),
-        "codename": codename.strip().lower(),
+        "vendor": vendor_slug,
+        "codename": codename_slug,
         "soc": soc.strip().lower(),
         "device_repo": {
-            "url": f"https://github.com/Project-ChromaOS/device-{board_slug}.git",
+            "url": f"https://github.com/Project-ChromaOS/{repo_name}.git",
             "branch": "main",
-            "dir": f"device-{board_slug}",
+            "dir": repo_name,
+            "subdir": codename_slug,
         },
         "kernel": {
             "repo": "linux-chromaos",
@@ -336,7 +347,7 @@ def main() -> int:
 
     if args.task in ("firmware", "all"):
         if board_cfg.get("firmware_stage"):
-            device = workspace / board_cfg["device_repo"]["dir"]
+            device = resolve_device_dir(workspace, board_cfg)
             _run_cmd(["bash", str(device / board_cfg["firmware_stage"])], device, args.dry_run)
         fw_cmd = plan_firmware_command(workspace, board_cfg, args.board)
         if fw_cmd:

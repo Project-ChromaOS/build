@@ -12,7 +12,7 @@ compile.sh (BOARD=xiaomi-piano, TASK=all|sync|firmware|kernel|uefi|image|verify)
    ├── Project-ChromaOS/linux-chromaos  (ARM64 kernel Image + DTB + modules.tar.zst)
    ├── Project-ChromaOS/firmware        (shared SoC/WLAN/board firmware sets)
    ├── Project-ChromaOS/cros-container  (native pivot_root Linux container)
-   ├── Project-ChromaOS/device-*        (board device.yaml + overlays)
+   ├── Project-ChromaOS/device_<vendor> (vendor repo: <codename>/device.yaml + overlays)
    └── Project-ChromaOS/ChromaOS        (initramfs + patchers + GPT/ESP builder)
 ```
 

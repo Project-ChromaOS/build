@@ -12,7 +12,7 @@ import sys
 from tempfile import TemporaryFile
 
 ROOT = Path(__file__).resolve().parents[2]
-BOARD = Path("device-samsung-gts7fewifi")
+BOARD = Path("device_samsung/gts7fewifi")
 TOOLS = Path("toolchains")
 DESCRIPTORS = (BOARD / "tools/sources.json", Path("UEFI-ChromaOS/uefi/gts7fewifi/sources.json"))
 MODEM = Path("modem_pr/so/544_0_0.mbn")

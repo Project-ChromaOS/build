@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 BUILD = Path(__file__).resolve().parents[1]
 LOCK = BUILD / "config/samsung-gts7fewifi-62.json"
 REPOS = ("ChromaOS", "UEFI-ChromaOS", "linux-chromaos", "cros-container",
-         "device-samsung-gts7fewifi", "firmware", "docs", "Mesa-Chromaos")
+         "device_samsung", "firmware", "docs", "Mesa-Chromaos")
 
 
 def git(directory, *args):

@@ -4,7 +4,10 @@ vendor: samsung
 codename: gts7fewifi
 soc: sm7325
 device_repo:
-  dir: device-samsung-gts7fewifi
+  url: https://github.com/Project-ChromaOS/device_samsung.git
+  branch: main
+  dir: device_samsung
+  subdir: gts7fewifi
 kernel:
   repo: linux-chromaos
   out_dir: artifacts/tmp/kernel

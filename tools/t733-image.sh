@@ -10,7 +10,7 @@ inputs=$(realpath -e "$1")
 [[ $inputs != "$PWD" && -f build/config/samsung-gts7fewifi-62.json ]]
 export PYTHONDONTWRITEBYTECODE=1
 python3 -IB build/tools/t733.py check
-B=device-samsung-gts7fewifi
+B=device_samsung/gts7fewifi
 for path in artifacts toolchains records "$B"/{kernel,firmware,arc32}; do
     if [[ -e $path || -L $path ]]; then echo "Use a fresh workspace, found $path" >&2; exit 1; fi
 done

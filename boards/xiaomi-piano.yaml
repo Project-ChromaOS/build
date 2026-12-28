@@ -5,9 +5,10 @@ codename: piano
 soc: sm8750
 
 device_repo:
-  url: https://github.com/Project-ChromaOS/device-xiaomi-piano.git
+  url: https://github.com/Project-ChromaOS/device_xiaomi.git
   branch: main
-  dir: device-xiaomi-piano
+  dir: device_xiaomi
+  subdir: piano
 
 kernel:
   repo: linux-chromaos
