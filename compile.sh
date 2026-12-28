@@ -38,13 +38,14 @@ Tasks:
   image      Run ChromaOS/tools/chroma-build.py
   chromebookos  Prepare ChromebookOS (Android 17 Desktop) images, overlays & initramfs
   verify     Run ChromaOS/tools/verify-image.py
-  all        Run validate -> firmware -> kernel -> image -> verify
+  all        Run firmware -> kernel -> validate -> UEFI -> image -> verify
 
 Options / Env Vars:
   --board, BOARD=...          Board config under boards/<board>.yaml
   --task, TASK=...            Pipeline task (default: image)
   --workspace, WORKSPACE=...  Parent directory containing ChromaOS repos (default: ../)
-  --vmware, VMWARE=...        Path to official FydeOS VMware .vmdk / .ova / .img
+  --fydeos, FYDEOS=...        Path to an official ARM64 .raw / .img / .vmdk / .ova
+  --vmware, VMWARE=...        Alias for --fydeos
   --recovery, RECOVERY=...    Path to ChromebookOS recovery .bin (for TASK=chromebookos)
   --linux-rootfs PATH         Optional pre-built Linux container tarball/dir
   --mode, MODE=...            loopback | raw | both (default from board yaml)
@@ -64,7 +65,7 @@ while [[ $# -gt 0 ]]; do
     BOARD=*) BOARD="${1#BOARD=}"; shift ;;
     TASK=*) TASK="${1#TASK=}"; shift ;;
     WORKSPACE=*) WORKSPACE="${1#WORKSPACE=}"; shift ;;
-    VMWARE=*) VMWARE="${1#VMWARE=}"; shift ;;
+    VMWARE=*|FYDEOS=*) VMWARE="${1#*=}"; shift ;;
     RECOVERY=*) RECOVERY="${1#RECOVERY=}"; shift ;;
     MODE=*) MODE="${1#MODE=}"; shift ;;
     SIZE_GB=*) SIZE_GB="${1#SIZE_GB=}"; shift ;;
@@ -76,7 +77,7 @@ while [[ $# -gt 0 ]]; do
     --board) BOARD="${2:?missing board}"; shift 2 ;;
     --task) TASK="${2:?missing task}"; shift 2 ;;
     --workspace) WORKSPACE="${2:?missing workspace}"; shift 2 ;;
-    --vmware) VMWARE="${2:?missing vmware path}"; shift 2 ;;
+    --vmware|--fydeos) VMWARE="${2:?missing FydeOS image path}"; shift 2 ;;
     --recovery) RECOVERY="${2:?missing recovery path}"; shift 2 ;;
     --linux-rootfs) LINUX_ROOTFS="${2:?missing rootfs path}"; shift 2 ;;
     --mode) MODE="${2:?missing mode}"; shift 2 ;;
