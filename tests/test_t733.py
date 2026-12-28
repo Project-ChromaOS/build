@@ -76,7 +76,9 @@ class LockedSources(unittest.TestCase):
 class ReleaseLock(unittest.TestCase):
     def test_full_set(self):
         lock = json.loads(t733.LOCK.read_text())
-        self.assertEqual(len(lock), 7)
-        self.assertEqual(set(lock), set(t733.REPOS))
+        expected = {"ChromaOS", "UEFI-ChromaOS", "linux-chromaos", "cros-container",
+                    "device-samsung-gts7fewifi", "firmware", "docs", "Mesa-Chromaos"}
+        self.assertEqual(set(lock), expected)
+        self.assertCountEqual(t733.REPOS, expected)
         for revision in lock.values():
             self.assertRegex(revision, "^[0-9a-f]{40}$")
