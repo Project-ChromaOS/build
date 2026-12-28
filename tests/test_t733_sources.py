@@ -1,4 +1,5 @@
 """Offline checks for SM-T733 release staging."""
+from contextlib import chdir
 import importlib.util
 from hashlib import sha256
 from pathlib import Path
@@ -20,10 +21,10 @@ class Inputs(unittest.TestCase):
 
     def test_no_staged_blobs(self):
         pins = src.checksums(src.SOURCE_MANIFEST)
-        self.assertIn(src.KCONFIG, pins)
+        self.assertTrue(src.KCONFIG.is_file())
         self.assertFalse(set(pins).intersection(src.checksums(src.MANIFEST)))
         self.assertFalse(any("checkpoints" in p.parts or "backup" in p.parts for p in pins))
-        self.assertEqual([p for p in pins if "KernelSU" in p.parts], [src.KCONFIG])
+        self.assertFalse(any("KernelSU" in p.parts for p in pins))
 
     def test_reject_untrusted_paths(self):
         path = self.root / "manifest"
@@ -41,14 +42,11 @@ class Inputs(unittest.TestCase):
                 src.checksums(path)
 
     def test_only_copy_kconfig_to_output(self):
-        source = self.root / src.KCONFIG
-        source.parent.mkdir(parents=True)
-        source.write_bytes(b"config TEST\n")
         output = self.root / "out/drivers/kernelsu/Kconfig"
-        files = [(src.KCONFIG, sha256(source.read_bytes()).hexdigest())]
-        with patch.object(src, "KCONFIG_OUT", output), patch.object(src, "source_files", return_value=files):
+        with patch.object(src, "KCONFIG_OUT", output), patch.object(src, "source_files", return_value=[]):
             src.stage_cache(self.root)
-            self.assertEqual(output.read_bytes(), source.read_bytes())
+            self.assertEqual(output.read_bytes(), src.KCONFIG.read_bytes())
+            self.assertIn("default n", output.read_text())
             with self.assertRaises(FileExistsError):
                 src.stage_cache(self.root)
 
@@ -58,8 +56,25 @@ class Inputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
             src.verify(f, "0" * 64)
 
-    def test_refuse_checkout_over_symlink(self):
-        path = self.root / "dest"
-        path.symlink_to(self.root / "missing")
-        with self.assertRaises(ValueError):
-            src.checkout(self.root, path, "0" * 40)
+    def test_stage_plain_vendor_file(self):
+        source = self.root / "inputs"
+        source.mkdir()
+        (source / "file").write_bytes(b"firmware")
+        output = self.root / "output"
+        with patch.object(src, "KCONFIG_OUT", output / "Kconfig"), \
+                patch.object(src, "source_files", return_value=[(Path("file"), sha256(b"firmware").hexdigest())]):
+            output.mkdir()
+            with chdir(output):
+                src.stage_cache(source)
+            self.assertEqual((output / "file").read_bytes(), b"firmware")
+            with chdir(output), self.assertRaises(FileExistsError):
+                src.stage_cache(source)
+
+    def test_vendor_manifest_is_board_specific(self):
+        files = src.checksums(src.VENDOR_MANIFEST)
+        self.assertEqual(len(files), 274)
+        for name in files:
+            self.assertIn(name.parts[:2], (("toolchains", "aloha"),
+                                          ("toolchains", "linux-samsung-gts7fewifi-uefi")))
+            self.assertNotIn(".git", name.parts)
+        self.assertFalse(any(p.suffix in (".c", ".h", ".cpp") for p in files))

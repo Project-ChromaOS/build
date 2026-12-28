@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# v62 uses no KernelSU implementation. Preserve the disabled menu in .config.
+menu "KernelSU"
+
+config KSU
+    tristate "KernelSU"
+    default n
+
+endmenu

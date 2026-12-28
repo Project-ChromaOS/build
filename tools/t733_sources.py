@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """Stage only the original inputs needed to compile the normal SM-T733 release."""
 import argparse
-import json
 import re
 from hashlib import file_digest
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
-from tempfile import TemporaryFile
 
 ROOT = Path(__file__).resolve().parents[2]
 BOARD = Path("device_samsung/gts7fewifi")
 TOOLS = Path("toolchains")
-DESCRIPTORS = (BOARD / "tools/sources.json", Path("UEFI-ChromaOS/uefi/gts7fewifi/sources.json"))
 MODEM = Path("modem_pr/so/544_0_0.mbn")
 SEED = Path("artifacts/output/linux/input")
 RAW = Path("artifacts/tmp/pi5.raw")
@@ -22,7 +18,8 @@ BOOT = Path("artifacts/output/backup/boot.img")
 MANIFEST = ROOT / "build/config/samsung-gts7fewifi-62.inputs.sha256"
 
 SOURCE_MANIFEST = ROOT / "build/config/samsung-gts7fewifi-62.sources.sha256"
-KCONFIG = Path("linux-chromaos/KernelSU/kernel/Kconfig")
+VENDOR_MANIFEST = ROOT / "build/config/samsung-gts7fewifi-62.vendor.sha256"
+KCONFIG = ROOT / "build/config/samsung-gts7fewifi-62.Kconfig"
 KCONFIG_OUT = Path("artifacts/tmp/kernel/drivers/kernelsu/Kconfig")
 
 
@@ -48,69 +45,9 @@ def verify(path, expected):
         raise ValueError(f"Checksum mismatch: {path}")
 
 
-def git(repo, *args):
-    return subprocess.check_output(["git", "-C", repo, *args], text=True).strip()
-
-
-def gitlink(repo, commit, name):
-    entry = git(repo, "ls-tree", commit, "--", name).split()
-    if len(entry) != 4 or entry[:2] != ["160000", "commit"] or entry[3] != name:
-        raise ValueError(f"Missing gitlink {repo}/{name}")
-    return entry[2]
-
-
-def relative(name):
-    path = Path(name)
-    if path.is_absolute() or ".." in path.parts or not path.parts:
-        raise ValueError(f"Invalid source path: {name}")
-    return path
-
-
-def revisions(inputs):
-    pins = {}
-    for descriptor in DESCRIPTORS:
-        for name, spec in json.loads(descriptor.read_text()).items():
-            path = TOOLS / relative(name)
-            rev = spec["commit"]
-            if not re.fullmatch("[0-9a-f]{40}", rev) or path in pins:
-                raise ValueError(f"Invalid source pin: {name}")
-            subtree = relative(spec["subtree"]) if "subtree" in spec else None
-            pins[path] = (rev, subtree)
-            for parent, children in spec.get("submodules", {}).items():
-                repo = path if parent == "." else path / relative(parent)
-                for child in children:
-                    sub = repo / relative(child)
-                    pins[sub] = (gitlink(inputs / repo, pins[repo][0], child), None)
-    for path, (rev, _) in pins.items():
-        if git(inputs / path, "rev-parse", "--verify", rev + "^{commit}") != rev:
-            raise ValueError(f"Missing {path} commit {rev}")
-    return pins
-
-
-def checkout(src, dest, rev):
-    # An uninitialized submodule may already have an empty directory.
-    if dest.is_symlink() or (dest.exists() and any(dest.iterdir())):
-        raise ValueError(f"Refusing to overwrite {dest}")
-    dest.mkdir(parents=True, exist_ok=True)
-    git(dest, "init", "-q")
-    git(dest, "fetch", "--quiet", "--no-tags", "--depth=1", str(src), rev)
-    git(dest, "checkout", "--quiet", "--detach", rev)
-    if git(dest, "rev-parse", "HEAD") != rev:
-        raise ValueError(f"Unexpected revision in {dest}")
-
-
-def export_tree(src, dest, rev, subtree):
-    # Request the subtree itself. An Aloha sparse clone lacks other boards.
-    dest.mkdir(parents=True)
-    with TemporaryFile() as archive:
-        subprocess.run(["git", "-C", src, "archive", f"{rev}:{subtree}"],
-                       stdout=archive, check=True)
-        archive.seek(0)
-        subprocess.run(["tar", "-xf", "-", "-C", dest], stdin=archive, check=True)
-
-
 def source_files():
     yield from checksums(SOURCE_MANIFEST).items()
+    yield from checksums(VENDOR_MANIFEST).items()
     yield from checksums(Path("UEFI-ChromaOS/uefi/gts7fewifi/assets.sha256")).items()
     for name, expected in checksums(BOARD / "tools/gnss/arc-inputs.sha256").items():
         yield TOOLS / "gnss/arc-13" / name, expected
@@ -119,14 +56,16 @@ def source_files():
 def stage_cache(inputs):
     # The unconditionally sourced Kconfig is read from O= first. No KSU
     # implementation, git submodule or edit to the kernel checkout is needed.
+    KCONFIG_OUT.parent.mkdir(parents=True, exist_ok=True)
+    with KCONFIG_OUT.open("xb") as output:
+        output.write(KCONFIG.read_bytes())
     for path, expected in source_files():
         if path == SEED / "trixie.tar.xz":
             continue  # seed.py reads its verified cache directly
-        target = KCONFIG_OUT if path == KCONFIG else path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("xb") as dst, (inputs / path).open("rb") as src:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as dst, (inputs / path).open("rb") as src:
             shutil.copyfileobj(src, dst)
-        verify(target, expected)
+        verify(path, expected)
 
 
 def preflight(inputs, modem, audio):
@@ -135,7 +74,8 @@ def preflight(inputs, modem, audio):
                            (Path("Mesa-Chromaos/ports/arc32"), "sources.sha256")):
         for path, expected in checksums(base / manifest).items():
             verify(base / path, expected)
-    pins = revisions(inputs)
+    if not KCONFIG.is_file():
+        raise FileNotFoundError(KCONFIG)
     release = checksums(MANIFEST)
     fw = BOARD / "firmware"
     verify(modem / MODEM, release[fw / "qcom/sm7325/samsung/gts7fewifi" / MODEM])
@@ -155,21 +95,14 @@ def preflight(inputs, modem, audio):
     for path, expected in checksums(BOARD / "tools/linux/debian.sha256").items():
         verify(inputs / SEED / "archive" / path, expected)
     verify(inputs / RAW, release[RAW])
-    return pins
 
 
-def stage(inputs, pins):
+def stage(inputs):
     for rel in ("host", "mu-env", "rust-arm64", "arc-graphics/build-env"):
         target = TOOLS / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.symlink_to(inputs / target, target_is_directory=True)
     stage_cache(inputs)
-    for path, (rev, subtree) in pins.items():
-        print("Staging", path, rev, flush=True)
-        if subtree:
-            export_tree(inputs / path, path / subtree, rev, subtree)
-        else:
-            checkout(inputs / path, path, rev)
 
 
 def report():
@@ -216,14 +149,14 @@ def main():
                 raise ValueError(f"Use a fresh workspace, found {path}")
     modem = Path(os.environ.get("T733_MODEM_IMAGE", inputs / "artifacts/tmp/t733-modem/image"))
     audio = Path(os.environ.get("T733_VENDOR_AUDIO", inputs / "artifacts/tmp/vendor-sound"))
-    pins = preflight(inputs, modem, audio)
+    preflight(inputs, modem, audio)
     print("PASS SM-T733 source input preflight", flush=True)
     if args.action == "stage":
-        stage(inputs, pins)
+        stage(inputs)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError) as exc:
         sys.exit(f"SM-T733 sources: {exc}")
