@@ -1,9 +1,10 @@
 {
   "ChromaOS": "159c3f71c8b25fddc5f3e80a16f9b70b3827fbe5",
-  "UEFI-ChromaOS": "961381d239eee64d48e00833e609efa3cd2c0f95",
+  "UEFI-ChromaOS": "124aaeba17f594f5636c4569906c885c9ebc78e5",
   "linux-chromaos": "071ff9979b079aab4a87de630f5cb70a1bd02408",
   "cros-container": "66abd053fc75b38aedd2f42d1980db3477236dc1",
-  "device-samsung-gts7fewifi": "81394967045ba577e4d4a924c15dfc99a192a6fc",
+  "device-samsung-gts7fewifi": "e2d0dcc517e0ccfb019d60d4ce6d91bfdf86685e",
   "firmware": "45c6df5a5179123d6f2794ee6d777bb4ca5a6f46",
-  "docs": "f8f0d8aa66d9f81cca73b43a1a47740c47b63dac"
+  "docs": "f8f0d8aa66d9f81cca73b43a1a47740c47b63dac",
+  "Mesa-Chromaos": "b0816b9a02a1e5cdf82eb07c0aa28f74102998c8"
 }

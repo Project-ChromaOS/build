@@ -111,6 +111,7 @@ def export_tree(src, dest, rev, subtree):
 
 def source_files():
     yield from checksums(SOURCE_MANIFEST).items()
+    yield from checksums(Path("UEFI-ChromaOS/uefi/gts7fewifi/assets.sha256")).items()
     for name, expected in checksums(BOARD / "tools/gnss/arc-inputs.sha256").items():
         yield TOOLS / "gnss/arc-13" / name, expected
 
@@ -129,6 +130,11 @@ def stage_cache(inputs):
 
 
 def preflight(inputs, modem, audio):
+    for base, manifest in ((BOARD, "tools/third-party.sha256"),
+                           (Path("UEFI-ChromaOS/uefi/gts7fewifi"), "upstream.sha256"),
+                           (Path("Mesa-Chromaos/ports/arc32"), "sources.sha256")):
+        for path, expected in checksums(base / manifest).items():
+            verify(base / path, expected)
     pins = revisions(inputs)
     release = checksums(MANIFEST)
     fw = BOARD / "firmware"

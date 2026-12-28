@@ -18,7 +18,7 @@ compile.sh (BOARD=xiaomi-piano, TASK=all|sync|firmware|kernel|uefi|image|verify)
 
 ## Samsung SM-T733 · 62
 
-Use the [locked eight-repository checkout and normal image build](SM-T733-62.md) for this board. The recipe requires separately prepared local inputs.
+Use the [locked nine-repository checkout and normal image build](SM-T733-62.md) for this board. The recipe requires separately prepared local inputs.
 
 ## Quick Start
 
