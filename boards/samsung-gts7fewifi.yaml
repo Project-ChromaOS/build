@@ -1,0 +1,30 @@
+board: samsung-gts7fewifi
+name: Samsung Galaxy Tab S7 FE Wi-Fi (SM-T733)
+vendor: samsung
+codename: gts7fewifi
+soc: sm7325
+device_repo:
+  url: https://github.com/Project-ChromaOS/device_samsung.git
+  branch: main
+  dir: device_samsung
+  subdir: gts7fewifi
+kernel:
+  repo: linux-chromaos
+  out_dir: artifacts/tmp/kernel
+  defconfig: gts7fewifi_defconfig
+  version: 7.4.0-gts7fewifi-chromaos
+  dtb: qcom/sm7325-samsung-gts7fewifi.dtb
+  fragments: [chromaos-fydeos.config, gts7fewifi.config]
+uefi:
+  repo: UEFI-ChromaOS
+  type: mu-silicium
+  build_script: uefi/gts7fewifi/build.sh
+  build_args: [--autoboot]
+  pack_script: uefi/gts7fewifi/pack.sh
+  artifact_hint: artifacts/output/uefi/SILICIUM_UEFI.fd
+firmware_stage: stage-firmware.sh
+firmware_sets: [common/regulatory]
+image:
+  allow_device_hooks: true
+  default_mode: loopback
+  default_size_gb: 16
