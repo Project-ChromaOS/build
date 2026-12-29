@@ -62,6 +62,14 @@ def resolve_device_dir(workspace: Path, board_cfg: dict) -> Path:
     return (base / subdir) if subdir else base
 
 
+def plan_firmware_stage(workspace: Path, board_cfg: dict) -> tuple[list[str], Path] | None:
+    script = board_cfg.get("firmware_stage")
+    if not script:
+        return None
+    device = resolve_device_dir(workspace, board_cfg)
+    return ["bash", str(device / script)], device
+
+
 def plan_firmware_command(workspace: Path, board_cfg: dict, board: str) -> list[str] | None:
     fw_sets = board_cfg.get("firmware_sets") or []
     if not fw_sets:
@@ -96,6 +104,10 @@ def plan_kernel_command(workspace: Path, board_cfg: dict) -> list[str]:
         "--dtb",
         kcfg["dtb"],
     ]
+    if kcfg.get("defconfig"):
+        cmd += ["--defconfig", kcfg["defconfig"]]
+    if kcfg.get("out_dir"):
+        cmd += ["--out-dir", str(workspace / kcfg["out_dir"])]
     if frags:
         cmd += ["--configs", frags]
     return cmd
@@ -113,7 +125,7 @@ def plan_image_commands(
     gzip_out: bool = True,
 ) -> list[list[str]]:
     if vmware is None:
-        raise ValueError("--vmware / VMWARE=... is required for image / verify / all tasks")
+        raise ValueError("--fydeos / FYDEOS=... is required for image / all tasks")
 
     chroma_repo = workspace / "ChromaOS"
     dev_dir = resolve_device_dir(workspace, board_cfg)
@@ -141,6 +153,8 @@ def plan_image_commands(
         "--out",
         str(out_dir),
     ]
+    if img_cfg.get("allow_device_hooks") is True:
+        build_cmd.append("--allow-device-hooks")
     if linux_rootfs:
         build_cmd += ["--linux-rootfs", str(linux_rootfs)]
     if gzip_out:
@@ -177,7 +191,7 @@ def plan_validate_commands(workspace: Path, board_cfg: dict) -> list[list[str]]:
 
 def plan_verify_command(workspace: Path, board_cfg: dict, out_dir: Path) -> list[str]:
     chroma_repo = workspace / "ChromaOS"
-    return [
+    cmd = [
         sys.executable,
         str(chroma_repo / "tools/verify-image.py"),
         "--release",
@@ -185,6 +199,9 @@ def plan_verify_command(workspace: Path, board_cfg: dict, out_dir: Path) -> list
         "--kver",
         board_cfg["kernel"]["version"],
     ]
+    if board_cfg.get("image", {}).get("allow_device_hooks") is True:
+        cmd += ["--device", str(resolve_device_dir(workspace, board_cfg)), "--allow-device-hooks"]
+    return cmd
 
 
 def plan_chromebookos_commands(
@@ -288,7 +305,7 @@ def main() -> int:
     ap.add_argument("--board", help="Board config name under boards/<board>.yaml")
     ap.add_argument("--task", default="image", choices=("sync", "validate", "new-board", "firmware", "kernel", "uefi", "image", "chromebookos", "verify", "all"))
     ap.add_argument("--workspace", type=Path, default=BUILD_ROOT.parent)
-    ap.add_argument("--vmware", type=Path)
+    ap.add_argument("--vmware", "--fydeos", type=Path)
     ap.add_argument("--recovery", type=Path)
     ap.add_argument("--linux-rootfs", type=Path)
     ap.add_argument("--mode", choices=("loopback", "raw", "both"))
@@ -336,11 +353,10 @@ def main() -> int:
             _run_cmd(cmd, cwd, args.dry_run)
         return 0
 
-    if args.task in ("validate", "all"):
-        for cmd in plan_validate_commands(workspace, board_cfg):
-            _run_cmd(cmd, workspace, args.dry_run)
-
     if args.task in ("firmware", "all"):
+        stage = plan_firmware_stage(workspace, board_cfg)
+        if stage:
+            _run_cmd(*stage, args.dry_run)
         fw_cmd = plan_firmware_command(workspace, board_cfg, args.board)
         if fw_cmd:
             _run_cmd(fw_cmd, workspace, args.dry_run)
@@ -350,14 +366,23 @@ def main() -> int:
         k_repo = workspace / board_cfg["kernel"].get("repo", "linux-chromaos")
         _run_cmd(k_cmd, k_repo if k_repo.is_dir() else workspace, args.dry_run)
 
+    if args.task in ("validate", "all"):
+        for cmd in plan_validate_commands(workspace, board_cfg):
+            _run_cmd(cmd, workspace, args.dry_run)
+
+    uefi_cfg = board_cfg.get("uefi") or {}
+    uefi_dir = workspace / uefi_cfg.get("repo", "UEFI-ChromaOS")
     if args.task in ("uefi", "all"):
-        uefi_cfg = board_cfg.get("uefi", {})
-        uefi_dir = workspace / uefi_cfg.get("repo", "UEFI-ChromaOS")
         print(
             f"[INFO] UEFI source: {uefi_dir} (type={uefi_cfg.get('type', 'unknown')}, "
             f"artifact={uefi_cfg.get('artifact_hint', 'uefi')})"
         )
-        if uefi_dir.is_dir() and (uefi_dir / "tools/setup-deps.sh").is_file():
+        if uefi_cfg.get("build_script"):
+            build_args = uefi_cfg.get("build_args", [])
+            if not isinstance(build_args, list) or not all(isinstance(arg, str) for arg in build_args):
+                raise ValueError("uefi.build_args must be a list of strings")
+            _run_cmd(["bash", str(uefi_dir / uefi_cfg["build_script"]), *build_args], uefi_dir, args.dry_run)
+        elif uefi_dir.is_dir() and (uefi_dir / "tools/setup-deps.sh").is_file():
             print(f"[INFO] To rebuild Visor/Mu-Silicium ZIPs run GitHub Actions in {uefi_dir} or docker build inside it.")
 
     if args.task in ("image", "all"):
@@ -365,11 +390,12 @@ def main() -> int:
             workspace=workspace,
             board_cfg=board_cfg,
             board=args.board,
-            vmware=args.vmware,
+            # The image tools run from the sibling ChromaOS checkout.
+            vmware=args.vmware.resolve() if args.vmware else None,
             out_dir=out_dir,
             mode=args.mode,
             size_gb=args.size_gb,
-            linux_rootfs=args.linux_rootfs,
+            linux_rootfs=args.linux_rootfs.resolve() if args.linux_rootfs else None,
             gzip_out=not args.no_gzip,
         )
         for cmd in cmds:
@@ -388,6 +414,9 @@ def main() -> int:
     if args.task in ("verify", "all"):
         v_cmd = plan_verify_command(workspace, board_cfg, out_dir)
         _run_cmd(v_cmd, workspace / "ChromaOS", args.dry_run)
+
+    if args.task == "all" and uefi_cfg.get("pack_script"):
+        _run_cmd(["bash", str(uefi_dir / uefi_cfg["pack_script"])], uefi_dir, args.dry_run)
 
     return 0
 

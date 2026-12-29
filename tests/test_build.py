@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -56,6 +57,8 @@ class TestChromaMetaBuild(unittest.TestCase):
         )
         self.assertEqual(len(imgs), 2)
         self.assertIn("--firmware-repo", imgs[1])
+        self.assertNotIn("--allow-device-hooks", imgs[1])
+        self.assertNotIn("--device", chroma_meta.plan_verify_command(ws, cfg, Path("/tmp/out")))
         self.assertIn("/tmp/ws/device_xiaomi/piano", imgs[0])
         self.assertIn("/tmp/ws/device_xiaomi/piano", imgs[1])
 
@@ -67,6 +70,63 @@ class TestChromaMetaBuild(unittest.TestCase):
         self.assertTrue(cb_cmds[0][1].endswith("prepare_chromebookos.sh"))
         self.assertTrue(cb_cmds[1][1].endswith("update_overlays_and_initrd.sh"))
         self.assertEqual(cb_cmds[1][2], "/tmp/out")
+
+    def test_gts7fewifi_kernel(self):
+        board = chroma_meta.load_board("samsung-gts7fewifi")
+        command = chroma_meta.plan_kernel_command(Path("/tmp/ws"), board)
+        self.assertEqual(command[command.index("--defconfig") + 1], "gts7fewifi_defconfig")
+        self.assertIn("qcom/sm7325-samsung-gts7fewifi.dtb", command)
+        self.assertIn("chromaos-fydeos.config gts7fewifi.config", command)
+        self.assertIn("/tmp/ws/artifacts/tmp/kernel", command)
+        expected = "/tmp/ws/device_samsung/gts7fewifi"
+        self.assertIn(expected, command)
+        verify = chroma_meta.plan_verify_command(Path("/tmp/ws"), board, Path("/tmp/out"))
+        self.assertEqual(verify[verify.index("--device") + 1], expected)
+        self.assertIn(expected, chroma_meta.plan_validate_commands(Path("/tmp/ws"), board)[0])
+
+    def test_firmware_and_verify_use_configured_device_directory(self):
+        ws = Path("/tmp/workspace")
+        cfg = chroma_meta.load_board("samsung-gts7fewifi")
+        for subdir in ("", "vendor/example"):
+            with self.subTest(subdir=subdir):
+                cfg["device_repo"].update(dir="custom", subdir=subdir)
+                expected = ws / "custom" / subdir
+                cmd, cwd = chroma_meta.plan_firmware_stage(ws, cfg)
+                self.assertEqual(cwd, expected)
+                self.assertEqual(cmd, ["bash", str(expected / "stage-firmware.sh")])
+                verify = chroma_meta.plan_verify_command(ws, cfg, ws / "out")
+                self.assertEqual(verify[verify.index("--device") + 1], str(expected))
+        self.assertIsNone(chroma_meta.plan_firmware_stage(ws, chroma_meta.load_board("xiaomi-piano")))
+
+    def test_gts7fewifi_autoboot(self):
+        def dry_run(task):
+            return subprocess.check_output([
+                "bash", str(BUILD_ROOT / "compile.sh"), "--board", "samsung-gts7fewifi",
+                "--task", task, "--dry-run", "--fydeos", "/tmp/pi5.raw",
+            ], text=True)
+
+        all_steps = dry_run("all")
+        self.assertIn("uefi/gts7fewifi/build.sh --autoboot", all_steps)
+        self.assertLess(all_steps.index("verify-image.py"), all_steps.index("uefi/gts7fewifi/pack.sh"))
+        self.assertNotIn("install-boot.sh", all_steps)
+        self.assertNotIn("--probe", all_steps)
+        firmware = dry_run("uefi")
+        self.assertIn("uefi/gts7fewifi/build.sh --autoboot", firmware)
+        self.assertNotIn("pack.sh", firmware)
+        self.assertNotIn("pack.sh", dry_run("verify"))
+        self.assertEqual(all_steps.count("--allow-device-hooks"), 2)
+        self.assertIn("--device", dry_run("verify"))
+        self.assertIn("--allow-device-hooks", dry_run("verify"))
+
+    def test_relative_inputs_from_workspace(self):
+        with tempfile.TemporaryDirectory() as td:
+            command = subprocess.check_output([
+                "bash", str(BUILD_ROOT / "compile.sh"), "--board", "samsung-gts7fewifi",
+                "--task", "image", "--dry-run", "--fydeos", "artifacts/tmp/pi5.raw",
+                "--linux-rootfs", "artifacts/tmp/linux.tar",
+            ], cwd=td, text=True)
+            self.assertIn(f"--vmware {Path(td).resolve()}/artifacts/tmp/pi5.raw", command)
+            self.assertIn(f"--linux-rootfs {Path(td).resolve()}/artifacts/tmp/linux.tar", command)
 
     def test_create_board_scaffold(self):
         ws = BUILD_ROOT.parent
